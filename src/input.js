@@ -11,8 +11,8 @@ const Input = {
       }
       this.keys[e.code] = true;
 
-      // Prevent default for game keys (include KeyE)
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyW','KeyA','KeyS','KeyD','KeyE'].includes(e.code)) {
+      // Prevent default for game keys (include KeyE and sprint)
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyW','KeyA','KeyS','KeyD','KeyE','KeyP','Escape','ShiftLeft','ShiftRight'].includes(e.code)) {
         e.preventDefault();
       }
     });

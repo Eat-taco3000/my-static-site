@@ -93,6 +93,14 @@ class Enemy extends Entity {
   }
 
   takeDamage(amount, knockbackAngle, knockbackForce, game) {
+    amount = Number(amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return;
+    }
+
+    knockbackAngle = Number.isFinite(Number(knockbackAngle)) ? Number(knockbackAngle) : 0;
+    knockbackForce = Number.isFinite(Number(knockbackForce)) ? Number(knockbackForce) : 0;
+
     this.health -= amount;
     this.flashTimer = 0.1;
 
@@ -132,6 +140,7 @@ class Enemy extends Entity {
   // Check and apply contact damage to player
   checkContactDamage(player, game) {
     if (this.contactCooldown > 0) return false;
+    if (player.isPhasing) return false;
     if (!this.collidesWith(player)) return false;
 
     player.takeDamage(this.damage, game);

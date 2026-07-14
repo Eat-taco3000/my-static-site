@@ -15,6 +15,7 @@ class Projectile extends Entity {
     this.glowColor = config.glowColor || '#ff0000';
     this.type = config.type || 'default';
     this.homingStrength = config.homingStrength || 0; // 0 = no homing, higher = stronger homing
+    this.chainFalloff = config.chainFalloff || 0.7;
   }
 
   update(dt, game) {
@@ -61,6 +62,9 @@ class Projectile extends Entity {
 
   onHitEnemy(enemy, game) {
     this.hitEnemies.add(enemy);
+    if (this.type === 'lightningStrike') {
+      this.chainLightning(enemy, game);
+    }
     this.pierce--;
     if (this.pierce <= 0) {
       this.alive = false;
@@ -69,6 +73,42 @@ class Projectile extends Entity {
 
   hasHit(enemy) {
     return this.hitEnemies.has(enemy);
+  }
+
+  chainLightning(startEnemy, game) {
+    const visited = new Set([startEnemy]);
+    const queue = [{ enemy: startEnemy, depth: 1 }];
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+
+      for (const enemy of game.enemies) {
+        if (!enemy || !enemy.alive || visited.has(enemy)) continue;
+        if (Utils.distance(current.enemy.x, current.enemy.y, enemy.x, enemy.y) > current.enemy.radius + enemy.radius) continue;
+
+        visited.add(enemy);
+        this.hitEnemies.add(enemy);
+        if (this.chainLinks) {
+          this.chainLinks.push({ from: current.enemy, to: enemy, depth: current.depth });
+        }
+
+        const chainDamage = this.damage * Math.pow(this.chainFalloff, current.depth);
+        const knockbackAngle = Utils.angle(current.enemy.x, current.enemy.y, enemy.x, enemy.y);
+        enemy.takeDamage(chainDamage, knockbackAngle, this.knockback * 0.35, game);
+
+        if (game.particles) {
+          game.particles.spawnBurst(enemy.x, enemy.y, this.color, 5);
+          game.particles.spawnText(
+            enemy.x + Utils.randomRange(-8, 8),
+            enemy.y - 18,
+            Math.round(chainDamage).toString(),
+            this.color
+          );
+        }
+
+        queue.push({ enemy, depth: current.depth + 1 });
+      }
+    }
   }
 
   draw(ctx) {
@@ -116,6 +156,141 @@ class Projectile extends Entity {
   }
 }
 
+class LightningStrike extends Entity {
+  constructor(source, target, damage, config = {}) {
+    super(target.x, target.y, config.radius || 14);
+    this.source = source;
+    this.target = target;
+    this.damage = damage;
+    this.lifetime = config.lifetime || 0.16;
+    this.color = config.color || '#f7e65a';
+    this.glowColor = config.glowColor || '#7de7ff';
+    this.knockback = config.knockback || 40;
+    this.chainFalloff = config.chainFalloff || 0.7;
+    this.type = 'lightningStrike';
+    this.handlesOwnCollision = true;
+    this.hitEnemies = new Set();
+    this.chainLinks = [];
+    this._applied = false;
+  }
+
+  update(dt, game) {
+    super.update(dt);
+
+    if (!this._applied) {
+      this._applied = true;
+      if (this.target && this.target.alive) {
+        this.x = this.target.x;
+        this.y = this.target.y;
+        const knockbackAngle = Utils.angle(this.source.x, this.source.y, this.target.x, this.target.y);
+        this.target.takeDamage(this.damage, knockbackAngle, this.knockback, game);
+        this.hitEnemies.add(this.target);
+        this.chainLightning(this.target, game);
+
+        if (game.particles) {
+          game.particles.spawnBurst(this.target.x, this.target.y, this.color, 8);
+          game.particles.spawnText(
+            this.target.x + Utils.randomRange(-8, 8),
+            this.target.y - 18,
+            Math.round(this.damage).toString(),
+            this.color
+          );
+        }
+      }
+    }
+
+    this.lifetime -= dt;
+    if (this.lifetime <= 0) {
+      this.alive = false;
+    }
+  }
+
+  chainLightning(startEnemy, game) {
+    return Projectile.prototype.chainLightning.call(this, startEnemy, game);
+  }
+
+  hasHit(enemy) {
+    return this.hitEnemies.has(enemy);
+  }
+
+  onHitEnemy(enemy, game) {
+    this.hitEnemies.add(enemy);
+  }
+
+  draw(ctx) {
+    this.drawBolt(ctx, this.source, { x: this.x, y: this.y }, false);
+
+    for (const link of this.chainLinks) {
+      this.drawBolt(ctx, link.from, link.to, true);
+    }
+  }
+
+  drawBolt(ctx, from, to, showJumpMarker) {
+    const start = Camera.worldToScreen(from.x, from.y);
+    const end = Camera.worldToScreen(to.x, to.y);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    const angle = Math.atan2(dy, dx);
+    const ux = dx / len;
+    const uy = dy / len;
+    const px = -uy;
+    const py = ux;
+    const segments = Math.max(4, Math.floor(len / 28));
+    const zigAmount = Math.min(18, Math.max(8, len * 0.12));
+    const points = [];
+
+    points.push({ x: start.x, y: start.y });
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const offset = (i % 2 === 0 ? 1 : -1) * zigAmount;
+      points.push({
+        x: start.x + dx * t + px * offset,
+        y: start.y + dy * t + py * offset
+      });
+    }
+    points.push({ x: end.x, y: end.y });
+
+    ctx.save();
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = this.glowColor;
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const sx = b.x - a.x;
+      const sy = b.y - a.y;
+      const segmentLen = Math.max(1, Math.sqrt(sx * sx + sy * sy));
+
+      ctx.save();
+      ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
+      ctx.rotate(Math.atan2(sy, sx));
+      ctx.fillStyle = i % 2 === 0 ? this.color : '#ffffff';
+      ctx.fillRect(-segmentLen / 2 - 2, -5, segmentLen + 4, 10);
+      ctx.restore();
+    }
+
+    if (showJumpMarker) {
+      ctx.save();
+      ctx.translate((start.x + end.x) / 2, (start.y + end.y) / 2);
+      ctx.rotate(angle + Math.PI / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-9, -4, 18, 8);
+      ctx.fillStyle = this.color;
+      ctx.fillRect(-5, -7, 10, 14);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = this.glowColor;
+      ctx.globalAlpha = 0.7;
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 // Explosion class for AoE attacks (used by Fire Wand)
 class Explosion extends Entity {
   constructor(x, y, radius, damage, lifetime = 0.4, opts = {}) {
@@ -127,6 +302,7 @@ class Explosion extends Entity {
     this.glow = (opts && opts.glow) || '#ffb244';
     this.source = (opts && opts.source) || null;
     this.type = 'explosion';
+    this.handlesOwnCollision = true;
     this.knockback = Number(opts.knockback) || 120;
     this._applied = false;
     this._hitEnemies = new Set();
@@ -207,6 +383,7 @@ class IceField extends Entity {
     this._tickTimer = 0;
     this.alive = true;
     this.type = 'iceField';
+    this.handlesOwnCollision = true;
   }
 
   update(dt, game) {

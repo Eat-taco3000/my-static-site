@@ -11,6 +11,13 @@ class Player extends Entity {
     this.moving = false;
     this.animTimer = 0;
 
+    // Sprint resource
+    this.maxSprint = 3.0;
+    this.sprint = this.maxSprint;
+    this.sprintRegenRate = 1.0;
+    this.sprintSpeedMultiplier = 1.5;
+    this.isSprinting = false;
+
     // Stats that can be upgraded
     this.damageMultiplier = 1.0;
     this.speedMultiplier = 1.0;
@@ -31,7 +38,12 @@ class Player extends Entity {
   }
 
   get effectiveSpeed() {
-    return this.speed * this.speedMultiplier;
+    const sprintMultiplier = this.isSprinting ? this.sprintSpeedMultiplier : 1;
+    return this.speed * this.speedMultiplier * sprintMultiplier;
+  }
+
+  get isPhasing() {
+    return this.isSprinting;
   }
 
   update(dt, game) {
@@ -40,6 +52,17 @@ class Player extends Entity {
     // Movement
     const move = Input.getMovement();
     this.moving = move.x !== 0 || move.y !== 0;
+    const wantsSprint = Input.isKeyDown('ShiftLeft') || Input.isKeyDown('ShiftRight');
+    this.isSprinting = wantsSprint && this.sprint > 0;
+
+    if (this.isSprinting) {
+      this.sprint = Math.max(0, this.sprint - dt);
+      if (this.sprint <= 0) {
+        this.isSprinting = false;
+      }
+    } else if (!wantsSprint) {
+      this.sprint = Math.min(this.maxSprint, this.sprint + this.sprintRegenRate * dt);
+    }
 
     if (this.moving) {
       this.x += move.x * this.effectiveSpeed * dt;
@@ -62,7 +85,7 @@ class Player extends Entity {
   }
 
   takeDamage(amount, game) {
-    if (this.invulnTimer > 0) return;
+    if (this.invulnTimer > 0 || this.isSprinting) return;
 
     const finalDamage = Math.max(1, amount - this.armor);
     this.health -= finalDamage;
@@ -134,6 +157,24 @@ class Player extends Entity {
       ctx.arc(sx, sy, this.radius + 6, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Sprint phase aura
+    if (this.isSprinting) {
+      const sprintPulse = Math.sin(performance.now() / 100) * 0.2 + 0.8;
+      ctx.save();
+      ctx.globalAlpha = sprintPulse * 0.7;
+      ctx.strokeStyle = '#66ddff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, this.radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = sprintPulse * 0.25;
+      ctx.fillStyle = '#66ddff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, this.radius + 10, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 

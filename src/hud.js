@@ -65,6 +65,29 @@ const HUD = {
       xpBarY + 8
     );
 
+    // --- Sprint Bar ---
+    const sprintBarY = xpBarY + 15;
+    const sprintPercent = player.sprint / player.maxSprint;
+
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(hpX, sprintBarY, hpBarWidth, 10);
+
+    ctx.fillStyle = player.isSprinting ? '#66ddff' : '#44ccaa';
+    ctx.fillRect(hpX, sprintBarY, hpBarWidth * sprintPercent, 10);
+
+    ctx.strokeStyle = '#333355';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(hpX, sprintBarY, hpBarWidth, 10);
+
+    ctx.fillStyle = '#bdefff';
+    ctx.font = '9px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${player.sprint.toFixed(1)} / ${player.maxSprint.toFixed(1)} Sprint`,
+      hpX + hpBarWidth / 2,
+      sprintBarY + 8
+    );
+
     // --- Level Badge ---
     const badgeX = hpX + hpBarWidth + 12;
     const badgeY = padding + 12;
@@ -161,6 +184,8 @@ const HUD = {
         ctx.fillText(`AoE: ${aoe} | CD: ${cd}s`, padding + 6, wy + 10);
       } else if (weapon.type === 'bloodBolt') {
         ctx.fillText(`Dmg: ${Math.round(weapon.damage)} | Pierce: ${weapon.pierce}`, padding + 6, wy + 10);
+      } else if (weapon.type === 'lightningStrike') {
+        ctx.fillText(`Dmg: ${Math.round(weapon.damage)} | Chain: ${Math.round(weapon.chainFalloff * 100)}%`, padding + 6, wy + 10);
       } else if (weapon.type === 'iceStaff') {
         // Show ability key and cooldown
         const cdLeft = (typeof weapon.abilityCooldownRemaining === 'number' && weapon.abilityCooldownRemaining > 0)
@@ -178,7 +203,7 @@ const HUD = {
       ctx.fillStyle = '#666666';
       ctx.font = '12px "Segoe UI", sans-serif';
       ctx.fillText('WASD / Arrow Keys to move', canvasWidth / 2, ctx.canvas.height - 30);
-      ctx.fillText('Weapons fire automatically', canvasWidth / 2, ctx.canvas.height - 14);
+      ctx.fillText('Hold Shift to sprint and phase', canvasWidth / 2, ctx.canvas.height - 14);
       ctx.fillText('Press E to activate Ice Staff ability', canvasWidth / 2, ctx.canvas.height - 2);
     }
 

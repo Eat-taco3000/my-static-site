@@ -5,6 +5,8 @@ class Game {
     this.ctx = canvas.getContext('2d');
     this.running = false;
     this.gameOver = false;
+    this.paused = false;
+    this.pauseReason = null;
     this.gameTime = 0;
     this.kills = 0;
 
@@ -13,6 +15,7 @@ class Game {
     this.enemies = [];
     this.projectiles = [];
     this.xpGems = XPGemSystem;
+    this.bloodBoltHealCooldown = 0;
 
     // Systems
     this.particles = Particles;
@@ -42,6 +45,8 @@ class Game {
   reset() {
     // Reset game state
     this.gameOver = false;
+    this.paused = false;
+    this.pauseReason = null;
     this.gameTime = 0;
     this.kills = 0;
 
@@ -49,6 +54,7 @@ class Game {
     this.player = new Player(0, 0);
     this.enemies = [];
     this.projectiles = [];
+    this.bloodBoltHealCooldown = 0;
 
     // Initialize systems
     Camera.reset(0, 0);
@@ -71,6 +77,28 @@ class Game {
     this.running = false;
   }
 
+  pause(reason = 'manual') {
+    if (this.gameOver || !this.running) return;
+    this.paused = true;
+    this.pauseReason = reason;
+  }
+
+  resume(reason = null) {
+    if (!this.paused) return;
+    if (reason && this.pauseReason !== reason) return;
+    this.paused = false;
+    this.pauseReason = null;
+    this.lastTime = performance.now();
+  }
+
+  togglePause() {
+    if (this.paused) {
+      this.resume('manual');
+    } else {
+      this.pause('manual');
+    }
+  }
+
   loop() {
     if (!this.running) return;
 
@@ -81,7 +109,7 @@ class Game {
     // Cap dt to prevent huge jumps
     dt = Math.min(dt, 0.05);
 
-    if (!this.gameOver) {
+    if (!this.gameOver && !this.paused) {
       this.update(dt);
     }
 
@@ -92,6 +120,10 @@ class Game {
 
   update(dt) {
     this.gameTime += dt;
+
+    if (this.bloodBoltHealCooldown > 0) {
+      this.bloodBoltHealCooldown = Math.max(0, this.bloodBoltHealCooldown - dt);
+    }
 
     // Update player
     this.player.update(dt, this);
@@ -155,6 +187,10 @@ class Game {
         continue;
       }
 
+      if (proj.handlesOwnCollision) {
+        continue;
+      }
+
       // Check collision with enemies
       for (const enemy of this.enemies) {
         if (!enemy.alive || proj.hasHit(enemy)) continue;
@@ -175,15 +211,18 @@ class Game {
 
           // Blood Bolt lifesteal effect
           if (proj.type === 'bloodBolt') {
-            const healAmount = Math.ceil(proj.damage * 0.05);
-            this.player.heal(healAmount);
-            // Small green number for heal
-            this.particles.spawnText(
-              this.player.x + Utils.randomRange(-5, 5),
-              this.player.y - 25,
-              `+${healAmount}`,
-              '#22cc44'
-            );
+            if (this.bloodBoltHealCooldown <= 0) {
+              const healAmount = Math.ceil(proj.damage * 0.05);
+              this.player.heal(healAmount);
+              this.bloodBoltHealCooldown = 0.25;
+              // Small green number for heal
+              this.particles.spawnText(
+                this.player.x + Utils.randomRange(-5, 5),
+                this.player.y - 25,
+                `+${healAmount}`,
+                '#22cc44'
+              );
+            }
           }
 
           if (!proj.alive) break;

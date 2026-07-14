@@ -24,10 +24,10 @@ const WeaponSystem = {
           cooldown: 0,
           baseCooldown: 0.8,
           damage: 15,
-          speed: 350,
+          speed: 400,
           projectileCount: 1,
           pierce: 1,
-          homingStrength: 3,
+          homingStrength: 5,
           lifetime: 2.5,
           knockback: 100,
           level: 1,
@@ -59,15 +59,34 @@ const WeaponSystem = {
           abilityCooldown: 5.0,              // seconds between uses
           abilityCooldownRemaining: 0,       // runtime remaining cooldown
           abilityDuration: 4.0,              // how long the slow field persists
-          abilityTickInterval: 0.5,          // damage tick interval
+          abilityTickInterval: 0.3,          // damage tick interval
           abilityDamagePerTick: 6,           // damage per tick to enemies inside field
-          abilityRadius: 100,                // radius of the slow field
-          slowFactor: 0.6,                   // enemies are slowed to 60% speed
-          slowDuration: 2.0,                 // slow lasts this long on enemies
+          abilityRadius: 150,                // radius of the slow field
+          slowFactor: 0.3,                   // enemies are slowed to 60% speed
+          slowDuration: 5.0,                 // slow lasts this long on enemies
           level: 1,
           maxLevel: 8,
           color: '#66ddff',
           glowColor: '#99eeff'
+        };
+      case 'lightningStrike':
+        return {
+          type: 'lightningStrike',
+          name: 'Lightning Strike',
+          cooldown: 0,
+          baseCooldown: 1.2,
+          damage: 18,
+          speed: 0,
+          projectileCount: 1,
+          pierce: 1,
+          homingStrength: 0,
+          lifetime: 0.16,
+          knockback: 60,
+          chainFalloff: 0.7,
+          level: 1,
+          maxLevel: 8,
+          color: '#f7e65a',
+          glowColor: '#7de7ff'
         };
       default:
         return null;
@@ -76,8 +95,13 @@ const WeaponSystem = {
 
   update(dt, game) {
     for (const weapon of this.weapons) {
+      const hasAutoFire = typeof weapon.baseCooldown === 'number';
+
       // weapon base cooldowns for auto-fire
-      weapon.cooldown -= dt;
+      if (hasAutoFire) {
+        weapon.cooldown = Math.max(0, (Number(weapon.cooldown) || 0) - dt);
+      }
+
       // ability cooldowns
       if (typeof weapon.abilityCooldownRemaining === 'number') {
         weapon.abilityCooldownRemaining = Math.max(0, weapon.abilityCooldownRemaining - dt);
@@ -110,7 +134,7 @@ const WeaponSystem = {
         }
       }
 
-      if (weapon.cooldown <= 0) {
+      if (hasAutoFire && weapon.cooldown <= 0) {
         // Don't fire if player is silenced
         if (!game.player.isSilenced) {
           this.fire(weapon, game);
@@ -157,6 +181,30 @@ const WeaponSystem = {
       return;
     }
 
+    if (weapon.type === 'lightningStrike') {
+      const targets = this.findTargets(weapon, game);
+      if (targets.length === 0) return;
+      const target = targets[0];
+
+      const strike = new LightningStrike(
+        player,
+        target,
+        weapon.damage * player.damageMultiplier,
+        {
+          lifetime: weapon.lifetime,
+          knockback: weapon.knockback,
+          color: weapon.color,
+          glowColor: weapon.glowColor,
+          radius: 8 + weapon.level,
+          chainFalloff: weapon.chainFalloff
+        }
+      );
+
+      game.projectiles.push(strike);
+      game.particles.spawnBurst(target.x, target.y, weapon.color, 5);
+      return;
+    }
+
     // Default projectile weapons (bloodBolt etc.)
     const targets = this.findTargets(weapon, game);
 
@@ -184,6 +232,7 @@ const WeaponSystem = {
           radius: 5 + weapon.level,
           trailLength: 10 + weapon.level * 2,
           homingStrength: weapon.homingStrength,
+          chainFalloff: weapon.chainFalloff,
           type: weapon.type
         }
       );
@@ -247,17 +296,33 @@ const WeaponSystem = {
         else if (weapon.level === 7) { weapon.abilityDuration += 1.0; weapon.abilityDamagePerTick += 6; }
         else if (weapon.level === 8) { weapon.abilityDamagePerTick += 10; weapon.abilityRadius += 18; weapon.abilityCooldown = Math.max(0.3, weapon.abilityCooldown - 0.6); }
         break;
+      case 'lightningStrike':
+        if (weapon.level === 2) { weapon.damage += 4; weapon.baseCooldown *= 0.95; }
+        else if (weapon.level === 3) { weapon.damage += 5; weapon.chainFalloff = 0.72; }
+        else if (weapon.level === 4) { weapon.damage += 6; weapon.baseCooldown *= 0.95; }
+        else if (weapon.level === 5) { weapon.damage += 8; weapon.baseCooldown *= 0.9; }
+        else if (weapon.level === 6) { weapon.damage += 10; weapon.chainFalloff = 0.75; }
+        else if (weapon.level === 7) { weapon.damage += 12; weapon.baseCooldown *= 0.9; }
+        else if (weapon.level === 8) { weapon.damage += 20; weapon.chainFalloff = 0.78; weapon.baseCooldown -= 5.5; }
+        break;
     }
 
     // Sanitize numeric properties to avoid NaN/Infinity
-    weapon.baseCooldown = Math.max(0.05, Number(weapon.baseCooldown) || 0.05);
-    weapon.damage = Math.max(0, Number(weapon.damage) || 0);
-    weapon.aoeRadius = Math.max(0, Number(weapon.aoeRadius) || 0);
+    if (typeof weapon.baseCooldown === 'number') {
+      weapon.baseCooldown = Math.max(0.05, Number(weapon.baseCooldown) || 0.05);
+    }
+    if (typeof weapon.damage === 'number') {
+      weapon.damage = Math.max(0, Number(weapon.damage) || 0);
+    }
+    if (typeof weapon.aoeRadius === 'number') {
+      weapon.aoeRadius = Math.max(0, Number(weapon.aoeRadius) || 0);
+    }
     weapon.abilityCooldown = Math.max(0, Number(weapon.abilityCooldown) || 0);
     weapon.abilityDuration = Math.max(0, Number(weapon.abilityDuration) || 0);
     weapon.abilityDamagePerTick = Math.max(0, Number(weapon.abilityDamagePerTick) || 0);
     weapon.abilityTickInterval = Math.max(0.1, Number(weapon.abilityTickInterval) || 0.5);
     weapon.abilityRadius = Math.max(0, Number(weapon.abilityRadius) || 0);
+    weapon.chainFalloff = Math.max(0.1, Math.min(1, Number(weapon.chainFalloff) || 0.7));
     weapon.level = Math.min(weapon.maxLevel || 8, Math.max(1, Number(weapon.level) || 1));
 
     return true;
@@ -306,6 +371,19 @@ const WeaponSystem = {
         ctx.fillStyle = gradient;
         ctx.beginPath();
         ctx.arc(screen.x, screen.y, 48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (weapon.type === 'lightningStrike') {
+        const screen = Camera.worldToScreen(game.player.x, game.player.y);
+        const pulse = Math.sin(performance.now() / 180) * 0.08 + 0.14;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        const gradient = ctx.createRadialGradient(screen.x, screen.y, 6, screen.x, screen.y, 42);
+        gradient.addColorStop(0, weapon.glowColor + '44');
+        gradient.addColorStop(1, '#00000000');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, 42, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }

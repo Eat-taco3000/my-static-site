@@ -64,11 +64,13 @@ const Leveling = {
 
   // Weapons known in the game. Update this list when adding new weapon types.
   knownWeapons() {
-    return ['bloodBolt', 'fireWand', 'iceStaff'];
+    return ['bloodBolt', 'fireWand', 'iceStaff', 'lightningStrike'];
   },
 
   // UI: present choices to the player to level or take a weapon
   showWeaponSelection(game) {
+    game.pause('weaponSelect');
+
     const modal = document.getElementById('weapon-select-modal');
     const list = document.getElementById('weapon-options');
     const skipBtn = document.getElementById('weapon-skip-btn');
@@ -144,6 +146,7 @@ const Leveling = {
     function closeModal() {
       modal.classList.add('hidden');
       modal.setAttribute('aria-hidden', 'true');
+      game.resume('weaponSelect');
     }
 
     // Show modal
